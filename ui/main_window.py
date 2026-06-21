@@ -128,6 +128,8 @@ def create_main_window():
             "log_close_cleanup_error": "[ERROR] 退出清理异常: {error}",
             "log_close_proxy_error": "[ERROR] 系统代理关闭异常: {error}",
             "proxy_started_success": "已接管系统代理 · HTTP/HTTPS {http} · SOCKS {socks}",
+            "open_log_btn": "打开运行日志",
+            "warn_no_log_file": "运行日志文件尚不存在（需启动一次加速）",
         },
         "en": {
             "log_scan_thread_error": "[ERROR] Adapter scan thread error: {error}",
@@ -147,6 +149,8 @@ def create_main_window():
             "log_close_cleanup_error": "[ERROR] Exit cleanup failed: {error}",
             "log_close_proxy_error": "[ERROR] System proxy cleanup failed: {error}",
             "proxy_started_success": "System proxy enabled · HTTP/HTTPS {http} · SOCKS {socks}",
+            "open_log_btn": "Open Logs",
+            "warn_no_log_file": "Log file does not exist yet (start boost first)",
         },
     }
 
@@ -511,6 +515,13 @@ def create_main_window():
             self._stop_fallback_timer.setSingleShot(True)
             self._stop_fallback_timer.timeout.connect(self._force_finish_stop_ui)
 
+            # 优化点 6：日志刷新节流队列，防止高并发刷新卡死 GUI 主线程
+            self.log_queue = []
+            self.log_timer = QTimer(self)
+            self.log_timer.setInterval(100)  # 100毫秒批量刷新一次
+            self.log_timer.timeout.connect(self._flush_log_queue)
+            self.log_timer.start()
+
             # 系统托盘初始化
             self._init_system_tray()
 
@@ -790,9 +801,33 @@ def create_main_window():
 
 
             # ---------- 实时控制台 ----------
+            console_header = QHBoxLayout()
             self.console_caption = QLabel("")
             self.console_caption.setStyleSheet("color: #526579; font-weight: 600;")
-            shell_layout.addWidget(self.console_caption)
+            
+            self.open_log_btn = QToolButton()
+            self.open_log_btn.setText(mw_tr("open_log_btn"))
+            self.open_log_btn.setFixedHeight(24)
+            self.open_log_btn.setStyleSheet("""
+                QToolButton {
+                    background: transparent;
+                    color: #0078d4;
+                    border: none;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text-decoration: underline;
+                }
+                QToolButton:hover {
+                    color: #005a9e;
+                }
+            """)
+            self.open_log_btn.clicked.connect(self.on_open_log_clicked)
+            
+            console_header.addWidget(self.console_caption)
+            console_header.addStretch()
+            console_header.addWidget(self.open_log_btn)
+            
+            shell_layout.addLayout(console_header)
 
             self.console = QPlainTextEdit()
             self.console.setReadOnly(True)
@@ -1012,6 +1047,8 @@ def create_main_window():
             self.table_widget.retranslate_ui()
             self.speed_caption.setText(mw_tr("speed_caption"))
             self.console_caption.setText(mw_tr("console_caption"))
+            if hasattr(self, "open_log_btn"):
+                self.open_log_btn.setText(mw_tr("open_log_btn"))
             self.select_all_btn.setText(mw_tr("select_all"))
             self.deselect_all_btn.setText(mw_tr("deselect_all"))
             self.port_label.setText(mw_tr("port_label"))
@@ -1048,7 +1085,32 @@ def create_main_window():
 
         # ========== 控制台日志 ==========
         def append_log(self, message: str):
-            self.console.appendPlainText(message)
+            self.log_queue.append(message)
+            # 写入本地日志文件
+            try:
+                import time
+                log_line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n"
+                log_file_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hypomux.log")
+                with open(log_file_path, "a", encoding="utf-8") as f:
+                    f.write(log_line)
+            except Exception:
+                pass
+
+        def _flush_log_queue(self):
+            if self.log_queue:
+                text = "\n".join(self.log_queue)
+                self.log_queue.clear()
+                self.console.appendPlainText(text)
+
+        def on_open_log_clicked(self):
+            log_file_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hypomux.log")
+            if os.path.exists(log_file_path):
+                try:
+                    os.startfile(log_file_path)
+                except Exception as e:
+                    self.show_error(f"无法打开日志文件: {e}")
+            else:
+                self.show_warning(mw_tr("warn_no_log_file"))
 
         # ========== 网卡扫描 ==========
         def load_adapters(self):

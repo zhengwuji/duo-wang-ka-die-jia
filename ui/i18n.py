@@ -82,6 +82,10 @@ I18N_MAP = {
         "settings_sponsorship_title": "赞助支持",
         "settings_sponsorship_text": "HypoMux 是一个完全出于技术热情、由作者在业余时间独立开发与维护的开源项目，作者目前仍是在校学生，项目的深度开发与日常维护（如高频使用 AI 工具辅助重构、API 测试等）存在一定的实际开销。如果你觉得这个工具对你有帮助，欢迎请作者喝杯咖啡，支持本项目的持续迭代！\n\n💡 温馨提示：量力而行。赞赏纯属自愿，无论是否赞赏，你都可以永久免费使用 HypoMux 的核心功能！\n\n赞助请留下您的昵称！",
 
+        # === 运行日志 ===
+        "open_log_btn": "打开运行日志",
+        "warn_no_log_file": "运行日志文件尚不存在（需启动一次加速）",
+
         # === 系统托盘 ===
         "tray_show_main": "显示主界面",
         "tray_exit": "退出程序",
@@ -159,7 +163,11 @@ I18N_MAP = {
         "settings_sponsorship_title": "Sponsorship",
         "settings_sponsorship_text": "HypoMux is an open-source project developed and maintained independently by the author during their spare time, purely out of technical passion. The author is currently a student, and the in-depth development and daily maintenance of the project (such as high-frequency use of AI tools for refactoring, API testing, etc.) incur certain practical expenses. If you feel that this tool has effectively solved your network pain points, you are welcome to buy the author a cup of coffee to support the continuous iteration of this project!\n\n💡 Friendly Reminder: Please act within your means. Sponsorship is purely voluntary. Whether you sponsor or not, you can use the core functions of HypoMux for free permanently!\n\nPlease leave your nickname when sponsoring!",
 
-        # === System Tray ===
+        # === Logs ===
+        "open_log_btn": "Open Logs",
+        "warn_no_log_file": "Log file does not exist yet (start boost first)",
+
+        # === 系统托盘 ===
         "tray_show_main": "Show Main Panel",
         "tray_exit": "Exit",
         "tray_tooltip": "HypoMux - Multi-NIC Acceleration",

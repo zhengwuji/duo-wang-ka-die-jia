@@ -172,33 +172,38 @@ class ProxyWorker(QThread):
             resolved = ip_to_index.get(nic.get("ip", ""), fallback)
             nic["if_index"] = int(resolved or fallback)
 
-    @staticmethod
-    def _create_bound_upstream_socket(nic) -> socket.socket:
+    @classmethod
+    def _create_bound_upstream_socket(cls, nic, family=socket.AF_INET) -> socket.socket:
         """创建出站 TCP socket 并用 IP_UNICAST_IF 把它死锁在目标网卡上。
 
-        关键修复（WinError 10049）：先注入 IP_UNICAST_IF（IPPROTO_IP 级别，常量 31），
-        把出口物理网卡锁死在 nic['if_index'] 上，再执行 bind()。这样即便两张网卡
-        同处一个网段，内核也按接口索引而非默认路由选路，不会再 bind 命中错网卡。
-
-        IPv4 下 IP_UNICAST_IF 的接口索引必须为【网络字节序（大端）】，
-        故用 struct.pack('!I', if_index) 转换。
+        支持 IPv4 (AF_INET) 和 IPv6 (AF_INET6) 双栈强绑定。
         """
         if_index = int(nic.get("if_index", nic.get("index", 0)) or 0)
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock = socket.socket(family, socket.SOCK_STREAM)
         try:
             sock.setblocking(False)
-            # 1) 先注入接口索引强绑定（必须在 bind() 之前）
-            sock.setsockopt(
-                socket.IPPROTO_IP,
-                IP_UNICAST_IF,
-                struct.pack("!I", if_index),  # 大端 / 网络字节序
-            )
+            if family == socket.AF_INET:
+                # 1) 先注入接口索引强绑定（必须在 bind() 之前）
+                sock.setsockopt(
+                    socket.IPPROTO_IP,
+                    IP_UNICAST_IF,
+                    struct.pack("!I", if_index),  # 大端 / 网络字节序
+                )
+            elif family == socket.AF_INET6:
+                # IPPROTO_IPV6 = 41, IPV6_UNICAST_IF = 31
+                sock.setsockopt(
+                    41,
+                    31,
+                    struct.pack("!I", if_index),  # 大端 / 网络字节序
+                )
             # 2) 再尝试 bind 到本地出口 IP（仅用于固定源地址）。即便失败，
             #    上面的 IP_UNICAST_IF 已保证出口网卡正确，故 bind 失败可降级忽略。
             local_ip = nic.get("ip")
             if local_ip:
                 try:
-                    sock.bind((local_ip, 0))
+                    # 仅在 IP 家族匹配时绑定源地址
+                    if (family == socket.AF_INET and ":" not in local_ip) or (family == socket.AF_INET6 and ":" in local_ip):
+                        sock.bind((local_ip, 0))
                 except OSError:
                     pass
         except Exception:
@@ -211,6 +216,11 @@ class ProxyWorker(QThread):
         """子线程主体：建立独立 asyncio loop 并跑到收到停止信号。"""
         self._loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self._loop)
+        
+        # 优化点 3：配置 DNS 异步解析默认执行器线程池为 64，避免高并发下域名解析排队
+        from concurrent.futures import ThreadPoolExecutor
+        self._loop.set_default_executor(ThreadPoolExecutor(max_workers=64))
+        
         try:
             self._loop.run_until_complete(self._serve())
         except Exception as e:
@@ -283,15 +293,22 @@ class ProxyWorker(QThread):
     def _decode_tcp_addr(raw_addr: int) -> str:
         return socket.inet_ntoa(struct.pack("<L", raw_addr))
 
-    @staticmethod
-    def _pid_is_steam(pid: Optional[int]) -> bool:
-        if not pid:
-            return False
-        try:
-            name = (psutil.Process(int(pid)).name() or "").lower()
-            return name in {"steam.exe", "steamwebhelper.exe"}
-        except Exception:
-            return False
+    def _get_steam_pids(self) -> set:
+        """获取正在运行的 Steam 进程 PID 缓存，每 5 秒刷新一次"""
+        import time
+        now = time.time()
+        if not hasattr(self, "_steam_pids_cache") or now - getattr(self, "_last_pid_update", 0.0) > 5.0:
+            pids = set()
+            for proc in psutil.process_iter(["pid", "name"]):
+                try:
+                    name = (proc.info.get("name") or "").lower()
+                    if name in {"steam.exe", "steamwebhelper.exe"}:
+                        pids.add(int(proc.info["pid"]))
+                except Exception:
+                    continue
+            self._steam_pids_cache = pids
+            self._last_pid_update = now
+        return self._steam_pids_cache
 
     @classmethod
     def _find_tcp_owner_pid(cls, local_addr: Tuple[str, int], peer_addr: Tuple[str, int]) -> Optional[int]:
@@ -351,7 +368,9 @@ class ProxyWorker(QThread):
             if not isinstance(local_addr, tuple) or not isinstance(peer_addr, tuple):
                 return False
             pid = self._find_tcp_owner_pid(local_addr, peer_addr)
-            return self._pid_is_steam(pid)
+            if pid is None:
+                return False
+            return pid in self._get_steam_pids()
         except Exception:
             return False
 
@@ -474,6 +493,7 @@ class ProxyWorker(QThread):
 
             dst_domain = None
             loop = asyncio.get_running_loop()
+            family = socket.AF_INET
 
             if atyp == 1:  # IPv4
                 dst_addr = socket.inet_ntoa(await reader.readexactly(4))
@@ -481,16 +501,17 @@ class ProxyWorker(QThread):
                 domain_len = ord(await reader.readexactly(1))
                 dst_domain = (await reader.readexactly(domain_len)).decode()
                 try:
-                    # 【关键修复】前置异步解析 DNS，绕过单网卡解析死锁
-                    addr_info = await loop.getaddrinfo(dst_domain, None, family=socket.AF_INET, type=socket.SOCK_STREAM)
+                    # 【关键修复】前置异步解析 DNS，绕过单网卡解析死锁。此处放开为 AF_UNSPEC 允许解析 IPv6
+                    addr_info = await loop.getaddrinfo(dst_domain, None, family=socket.AF_UNSPEC, type=socket.SOCK_STREAM)
+                    family = addr_info[0][0]
                     dst_addr = addr_info[0][4][0]
                 except Exception as e:
                     self.log_signal.emit(f"[DNS失败] 无法解析域名 {dst_domain}: {e}")
                     writer.close()
                     return
-            elif atyp == 4:  # IPv6 暂不支持
-                writer.close()
-                return
+            elif atyp == 4:  # IPv6 支持
+                dst_addr = socket.inet_ntop(socket.AF_INET6, await reader.readexactly(16))
+                family = socket.AF_INET6
             else:
                 writer.close()
                 return
@@ -502,7 +523,7 @@ class ProxyWorker(QThread):
                 if not self._allow_passthrough_client(writer):
                     writer.close()
                     return
-                upstream_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                upstream_sock = socket.socket(family, socket.SOCK_STREAM)
                 upstream_sock.setblocking(False)
                 self._upstream_sockets.add(upstream_sock)
             else:
@@ -516,7 +537,7 @@ class ProxyWorker(QThread):
                 # 4. 【L3 物理层绑定 -- 接口索引强绑定，根治 WinError 10049】
                 #    先 IP_UNICAST_IF 锁死出口网卡（if_index），再 bind 源地址。
                 try:
-                    upstream_sock = self._create_bound_upstream_socket(nic)
+                    upstream_sock = self._create_bound_upstream_socket(nic, family=family)
                     self._upstream_sockets.add(upstream_sock)
                 except Exception as e:
                     self.log_signal.emit(
@@ -541,7 +562,10 @@ class ProxyWorker(QThread):
                     self.log_signal.emit(
                         f"[连通失败] 网卡: {nic['name']} 无法连接目标 {target_display}: {e}"
                     )
-                writer.write(b"\x05\x05\x00\x01\x00\x00\x00\x00\x00\x00")
+                # 根据地址家族回包
+                resp_atyp = b"\x04" if family == socket.AF_INET6 else b"\x01"
+                resp_addr = b"\x00" * 16 if family == socket.AF_INET6 else b"\x00" * 4
+                writer.write(b"\x05\x05\x00" + resp_atyp + resp_addr + b"\x00\x00")
                 await writer.drain()
                 writer.close()
                 upstream_sock.close()
@@ -550,7 +574,9 @@ class ProxyWorker(QThread):
                 return
 
             # 连接成功，回应 SOCKS5 客户端
-            writer.write(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+            resp_atyp = b"\x04" if family == socket.AF_INET6 else b"\x01"
+            resp_addr = b"\x00" * 16 if family == socket.AF_INET6 else b"\x00" * 4
+            writer.write(b"\x05\x00\x00" + resp_atyp + resp_addr + b"\x00\x00")
             await writer.drain()
 
             # 6. 双向透传
@@ -710,21 +736,22 @@ class ProxyWorker(QThread):
         loop = asyncio.get_running_loop()
         try:
             addr_info = await loop.getaddrinfo(
-                dst_host, dst_port, family=socket.AF_INET, type=socket.SOCK_STREAM
+                dst_host, dst_port, family=socket.AF_UNSPEC, type=socket.SOCK_STREAM
             )
+            family = addr_info[0][0]
             dst_addr = addr_info[0][4][0]
         except Exception as e:
             raise RuntimeError(f"DNS 解析失败: {e}") from e
 
         if self._passthrough_mode:
             nic = None
-            upstream_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            upstream_sock = socket.socket(family, socket.SOCK_STREAM)
             upstream_sock.setblocking(False)
         else:
             nic = self.balancer.get_next_nic()
             self.balancer.on_connect(nic["name"])
             # 接口索引强绑定（IP_UNICAST_IF 先于 bind），根治同网段 WinError 10049
-            upstream_sock = self._create_bound_upstream_socket(nic)
+            upstream_sock = self._create_bound_upstream_socket(nic, family=family)
         self._upstream_sockets.add(upstream_sock)
 
         try:
@@ -799,12 +826,18 @@ class ProxyWorker(QThread):
 
     @staticmethod
     async def _relay_from_sock(sock, writer, loop):
+        transport = writer.transport
+        buffer_limit = 65536  # 64KB 缓冲区阈值
         try:
             while True:
                 data = await loop.sock_recv(sock, 65536)
                 if not data:
                     break
                 writer.write(data)
+                # 优化点 1：仅在待发送数据超过阈值时才进行强制同步刷新，大幅减少协程切换开销
+                if transport and transport.get_write_buffer_size() > buffer_limit:
+                    await writer.drain()
+            if transport and transport.get_write_buffer_size() > 0:
                 await writer.drain()
         except Exception:
             pass
