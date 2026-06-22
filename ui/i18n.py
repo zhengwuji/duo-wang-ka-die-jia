@@ -177,7 +177,7 @@ I18N_MAP = {
 
 def get_language() -> str:
     """读取 QSettings 中保存的语言代码，默认 zh"""
-    settings = QSettings("Hypostasis-Cat", "HypoMux")
+    settings = QSettings("zhengwuji", "HypoMux")
     lang = settings.value("language", "zh")
     if lang not in I18N_MAP:
         lang = "zh"

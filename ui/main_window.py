@@ -155,7 +155,7 @@ def create_main_window():
     }
 
     def main_language() -> str:
-        settings = QSettings("Hypostasis-Cat", "HypoMux")
+        settings = QSettings("zhengwuji", "HypoMux")
         lang = settings.value("ui/language", settings.value("language", "zh"))
         return lang if lang in ("zh", "en") else "zh"
 
@@ -600,7 +600,7 @@ def create_main_window():
         def _exit_from_tray(self):
             """从系统托盘彻底退出程序（绕过托盘逻辑）"""
             # 临时设置为直接退出，避免 closeEvent 再次隐藏窗口
-            settings = QSettings("Hypostasis-Cat", "HypoMux")
+            settings = QSettings("zhengwuji", "HypoMux")
             original_behavior = settings.value("close_behavior", "tray", type=str)
             settings.setValue("close_behavior", "exit")
 
@@ -1029,7 +1029,7 @@ def create_main_window():
             self.port_spinbox.setValue(socks_port)
 
         def _on_language_changed(self, lang_code: str):
-            settings = QSettings("Hypostasis-Cat", "HypoMux")
+            settings = QSettings("zhengwuji", "HypoMux")
             settings.setValue("ui/language", lang_code)
             settings.setValue("language", lang_code)
             settings.sync()
@@ -1372,7 +1372,7 @@ def create_main_window():
 
         def closeEvent(self, event):
             """退出清理：根据用户设置决定最小化到托盘或彻底退出。"""
-            settings = QSettings("Hypostasis-Cat", "HypoMux")
+            settings = QSettings("zhengwuji", "HypoMux")
             close_behavior = settings.value("close_behavior", "tray", type=str)
 
             # 如果设置为最小化到托盘，则隐藏窗口而不真正退出

@@ -67,7 +67,7 @@ if __name__ == "__main__":
         app.setWindowIcon(QIcon(icon_path))
 
     # ========== 第三步：读取 QSettings 并加载语言包 ==========
-    settings = QSettings("Hypostasis-Cat", "HypoMux")
+    settings = QSettings("zhengwuji", "HypoMux")
     language = settings.value("language", "zh")
 
     translator = QTranslator()

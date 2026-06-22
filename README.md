@@ -163,33 +163,6 @@ nuitka --standalone --onefile --enable-plugin=pyside6 --windows-console-mode=dis
 
 ---
 
-## 💖 支持与赞赏 (Support)
-
-HypoMux 是一个完全出于技术热情、由作者在业余时间独立开发与维护的开源项目，作者目前仍是在校学生，项目的深度开发与日常维护（如高频使用 AI 工具辅助重构、API 测试等）存在一定的实际开销。如果你觉得这个工具切实解决了你的网络痛点，欢迎请作者喝杯咖啡，支持本项目的持续迭代！
-
-> 💡 **温馨提示：** 量力而行。赞赏纯属自愿，无论是否赞赏，你都可以永久免费使用 HypoMux 的核心功能！
->
-> 赞助请留下您的昵称！
-
-<div align="center">
-  <img src="./assets/Support/wechat_pay.png" alt="微信赞赏码" width="300" />
-  <br />
-  <sub>微信号赞赏（请备注：HypoMux 支持）</sub>
-</div>
-
-
-### ⚖️ 开发者声明
-* **关于功能走向**：本项目有着清晰的技术主线和架构边界。所有的赞赏均属于无偿赠予，**赞赏行为不等同于商业定制，亦无法直接决定或影响未来新功能的开发走向**。
-* **关于免责**：本项目依据 **AGPL-3.0** 协议开源，软件按“原样”提供，作者不承担因使用本工具导致的任何直接或间接损失。
-
-### 🏆 鸣谢与支持名单 (Sponsors)
-
-感谢以下所有为 HypoMux 注入能量的支持者：
-
-<a href="https://github.com/Hypostasis-Cat/HypoMux"><img src="https://img.shields.io/badge/鲸鱼-☕请喝咖啡-orange?style=for-the-badge&logo=coffeescript&logoColor=white" /></a>
-
-再次感谢你对开源社区和独立开发者的尊重与支持！
-
 ## 📄 开源协议
 
 本项目基于 **AGPL-3.0** 开源协议。

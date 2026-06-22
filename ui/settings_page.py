@@ -2,7 +2,7 @@
 HypoMux 设置面板 - SettingsWidget
 
 独立于 MainWindow 的设置页面组件，通过 Qt Signal 与父窗口通信。
-所有用户配置通过 QSettings("Hypostasis-Cat", "HypoMux") 持久化到 Windows 注册表。
+所有用户配置通过 QSettings("zhengwuji", "HypoMux") 持久化到 Windows 注册表。
 
 设计原则：
 - 不持有 MainWindow 引用，仅通过信号通知外部状态变更
@@ -53,7 +53,7 @@ class SettingsWidget(QFrame):
         self.retranslate_ui()
 
     def _init_ui(self):
-        settings = QSettings("Hypostasis-Cat", "HypoMux")
+        settings = QSettings("zhengwuji", "HypoMux")
 
         self.setStyleSheet("""
             QFrame#settingsPanel {
@@ -305,85 +305,13 @@ class SettingsWidget(QFrame):
         about_layout.addWidget(self.version_label)
 
         self.repo_label = QLabel(
-            '<a href="https://github.com/Hypostasis-Cat/HypoMux" '
+            '<a href="https://github.com/zhengwuji/duo-wang-ka-die-jia" '
             'style="color: #0078d4; text-decoration: none; font-weight: 600;">'
-            'https://github.com/Hypostasis-Cat/HypoMux</a>'
+            'https://github.com/zhengwuji/duo-wang-ka-die-jia</a>'
         )
         self.repo_label.setOpenExternalLinks(True)
         self.repo_label.setStyleSheet("padding: 4px 0;")
         about_layout.addWidget(self.repo_label)
-
-        # === 赞助支持模块 - 左右双栏布局 ===
-        about_layout.addSpacing(12)
-
-        # 分隔线
-        separator = QFrame()
-        separator.setFrameShape(QFrame.HLine)
-        separator.setStyleSheet("background: rgba(0, 78, 140, 0.1); max-height: 1px;")
-        about_layout.addWidget(separator)
-        about_layout.addSpacing(10)
-
-        self.sponsorship_title = QLabel("")
-        self.sponsorship_title.setAlignment(Qt.AlignLeft)
-        self.sponsorship_title.setStyleSheet("color: #0078d4; font-weight: 700; font-size: 15px;")
-        about_layout.addWidget(self.sponsorship_title)
-
-        # 【左右双栏容器】
-        sponsorship_container = QHBoxLayout()
-        sponsorship_container.setSpacing(24)
-
-        # 左栏：说明文本（占 60% 宽度）
-        left_column = QVBoxLayout()
-        left_column.setSpacing(0)
-
-        self.sponsorship_text = QLabel("")
-        self.sponsorship_text.setWordWrap(True)
-        self.sponsorship_text.setStyleSheet("""
-            color: #526579;
-            font-size: 13px;
-            line-height: 1.5;
-            padding: 0;
-        """)
-        left_column.addWidget(self.sponsorship_text)
-        left_column.addStretch()
-
-        # 右栏：赞赏码图片保持足够大，同时避免撑高窗口
-        right_column = QVBoxLayout()
-        right_column.setSpacing(0)
-
-        self.sponsorship_image = QLabel()
-        self.sponsorship_image.setAlignment(Qt.AlignCenter)
-
-        # 动态适配图片路径（支持开发环境和打包环境）
-        current_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        image_path = os.path.join(current_dir, "assets", "Support", "wechat_pay.png")
-
-        if os.path.exists(image_path):
-            pixmap = QPixmap(image_path)
-            # 赞赏码需要足够大，避免扫码识别失败
-            if not pixmap.isNull():
-                scaled_pixmap = pixmap.scaled(300, 300, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                self.sponsorship_image.setPixmap(scaled_pixmap)
-                self.sponsorship_image.setStyleSheet("""
-                    padding: 10px;
-                    background: white;
-                    border: 1px solid rgba(0, 120, 212, 0.12);
-                    border-radius: 8px;
-                """)
-                self.sponsorship_image.setFixedSize(322, 322)  # 300px 图片 + 边距与边框
-        else:
-            self.sponsorship_image.setText("(赞赏码未找到)")
-            self.sponsorship_image.setStyleSheet("color: #94a3b8; font-style: italic; padding: 10px;")
-
-        right_column.addWidget(self.sponsorship_image)
-        right_column.addStretch()
-
-        # 组装左右栏（左栏 60%，右栏 40%）
-        sponsorship_container.addLayout(left_column, 1)
-        sponsorship_container.addLayout(right_column, 0)
-
-        about_layout.addLayout(sponsorship_container)
-        about_layout.addSpacing(4)
 
         layout.addWidget(self.about_group)
         layout.addStretch()
@@ -403,13 +331,11 @@ class SettingsWidget(QFrame):
         self.socks_label.setText(tr("settings_socks_label"))
         self.about_group.setTitle(tr("settings_about"))
         self.version_label.setText(tr("settings_version"))
-        self.sponsorship_title.setText(tr("settings_sponsorship_title"))
-        self.sponsorship_text.setText(tr("settings_sponsorship_text"))
 
     # ---------- 交互逻辑 ----------
     def _on_language_changed(self, index):
         """语言切换后持久化到注册表并立即刷新全部 UI"""
-        settings = QSettings("Hypostasis-Cat", "HypoMux")
+        settings = QSettings("zhengwuji", "HypoMux")
         lang_code = self.lang_combo.itemData(index)
         settings.setValue("language", lang_code)
         settings.sync()
@@ -421,7 +347,7 @@ class SettingsWidget(QFrame):
 
     def _on_port_changed(self):
         """端口修改后持久化到注册表并通知父窗口同步"""
-        settings = QSettings("Hypostasis-Cat", "HypoMux")
+        settings = QSettings("zhengwuji", "HypoMux")
         socks_port = self.settings_socks_port.value()
         http_port = self.settings_http_port.value()
         settings.setValue("socks_port", socks_port)
@@ -431,7 +357,7 @@ class SettingsWidget(QFrame):
 
     def _on_close_behavior_changed(self, button):
         """关闭行为修改后持久化到注册表"""
-        settings = QSettings("Hypostasis-Cat", "HypoMux")
+        settings = QSettings("zhengwuji", "HypoMux")
         button_id = self.close_behavior_group.id(button)
         if button_id == 0:  # 最小化到托盘
             settings.setValue("close_behavior", "tray")
